@@ -53,19 +53,12 @@
        01  WS-FIM-TAXAS               PIC X(01) VALUE 'N'.
            88  WS-ACABOU-TAXAS                  VALUE 'S'.
 
-      *--- ESTRATEGIA (TABELA E CHAVE): GARANTE BUSCA BINARIA SEGURA --*
-      * WS-CHAVE-ANTERIOR valida ordem crescente na carga para o      *
-      * SEARCH ALL; WS-CHAVE-BUSCA padroniza a chave BANDEIRA+IRD.    *
-      *----------------------------------------------------------------*
+      *--- CHAVE E TABELA EM MEMORIA (SEARCH ALL) ---------------------*
        01  WS-MAX-TAXAS               PIC 9(03) VALUE 50.
        01  WS-QTD-TAXAS               PIC 9(03) VALUE ZERO.
        01  WS-CHAVE-ANTERIOR          PIC X(03) VALUE LOW-VALUES.
        01  WS-CHAVE-BUSCA             PIC X(03) VALUE SPACES.
 
-      *--- ESTRATEGIA (MEMORIA): LIMITE DINAMICO E INDICE FIXO --------*
-      * DEPENDING ON WS-QTD-TAXAS evita varrer posicoes vazias;       *
-      * ASCENDING KEY e IDX-TAXA atendem ao requisito do SEARCH ALL.   *
-      *----------------------------------------------------------------*
        01  WS-TABELA-TAXAS.
            05  TB-ITEM OCCURS 1 TO 50 TIMES
                        DEPENDING ON WS-QTD-TAXAS
@@ -135,10 +128,7 @@
                       WS-MAX-TAXAS ' LINHAS'
               PERFORM 9900-ERRO
            END-IF
-      *--- ESTRATEGIA (INTEGRIDADE DA CARGA): BLOQUEIA CHAVE FORA ---*
-      * DE ORDEM ANTES DO SEARCH ALL E SINCRONIZA O INDICE COM O      *
-      * TAMANHO REAL DA TABELA PARA EVITAR FALHA DE BUSCA OU S0C4.   *
-      *----------------------------------------------------------------*
+      *--- Garante ordem crescente estrita antes do SEARCH ALL ------*
            IF REG-TAXA (1:3) NOT > WS-CHAVE-ANTERIOR
               DISPLAY 'CTBVALOR - TABELA DE TAXAS FORA DE ORDEM OU '
                       'DUPLICADA. CHAVE=' REG-TAXA (1:3)
@@ -156,33 +146,31 @@
            EXIT.
 
        2000-PROCESSAR.
-           ADD 1                       TO WS-QTD-LIDAS
-      *--- ESTRATEGIA (RESILIENCIA E SEGURANCA): ISOLAMENTO DE ERRO ---*
-      * DE PARAMETRIZACAO (RC 8) SEM GRAVAR EM VALORADA E SEM EXPOR   *
-      * NUMERO DE CARTAO NO SYSOUT (PCI DSS); QUANDO ACHA, SEGUE PARA *
-      * A VALORACAO QUE ALIMENTA A LIQUIDACAO (STEP050).               *
-      *----------------------------------------------------------------*
-           MOVE LT-BANDEIRA            TO WS-CHAVE-BUSCA (1:1)
-           MOVE LT-IRD                 TO WS-CHAVE-BUSCA (2:2)
-           IF WS-QTD-TAXAS = ZERO
-              ADD 1                    TO WS-QTD-SEM-TAXA
-              DISPLAY 'CTBVALOR - TRANSACAO SEM TAXA (TABELA VAZIA). '
-                      'RRN=' LT-RRN
-                      ' BANDEIRA=' LT-BANDEIRA
-                      ' IRD=' LT-IRD
-           ELSE
-              SEARCH ALL TB-ITEM
-                 AT END
-                    ADD 1              TO WS-QTD-SEM-TAXA
-                    DISPLAY 'CTBVALOR - TRANSACAO SEM TAXA. '
-                            'RRN=' LT-RRN
-                            ' BANDEIRA=' LT-BANDEIRA
-                            ' IRD=' LT-IRD
-                 WHEN TB-CHAVE (IDX-TAXA) = WS-CHAVE-BUSCA
-                    PERFORM 2100-CALCULAR THRU 2100-CALCULAR-FIM
-              END-SEARCH
-           END-IF
-           PERFORM 8000-LER-ORDENADA THRU 8000-LER-ORDENADA-FIM.
+      *--- Guarda contra leitura esgotada e sem expor cartao (PCI) --*
+           IF NOT WS-ACABOU-ORDENADA
+              ADD 1                       TO WS-QTD-LIDAS
+              MOVE LT-BANDEIRA            TO WS-CHAVE-BUSCA (1:1)
+              MOVE LT-IRD                 TO WS-CHAVE-BUSCA (2:2)
+              IF WS-QTD-TAXAS = ZERO
+                 ADD 1                    TO WS-QTD-SEM-TAXA
+                 DISPLAY 'CTBVALOR - SEM TAXA (TABELA VAZIA)'
+                 DISPLAY '  RRN=' LT-RRN
+                         ' BANDEIRA=' LT-BANDEIRA
+                         ' IRD=' LT-IRD
+              ELSE
+                 SEARCH ALL TB-ITEM
+                    AT END
+                       ADD 1              TO WS-QTD-SEM-TAXA
+                       DISPLAY 'CTBVALOR - TRANSACAO SEM TAXA'
+                       DISPLAY '  RRN=' LT-RRN
+                               ' BANDEIRA=' LT-BANDEIRA
+                               ' IRD=' LT-IRD
+                    WHEN TB-CHAVE (IDX-TAXA) = WS-CHAVE-BUSCA
+                       PERFORM 2100-CALCULAR THRU 2100-CALCULAR-FIM
+                 END-SEARCH
+              END-IF
+              PERFORM 8000-LER-ORDENADA THRU 8000-LER-ORDENADA-FIM
+           END-IF.
        2000-PROCESSAR-FIM.
            EXIT.
 
@@ -196,15 +184,21 @@
            MOVE LT-VALOR               TO VL-VALOR
            MOVE LT-IRD                 TO VL-IRD
            MOVE LT-ESTABELECIMENTO     TO VL-ESTABELECIMENTO
-      *--- ESTRATEGIA (PRECISAO FINANCEIRA): ARREDONDAMENTO POR ITEM -*
-      * SUBSTITUI O MOVE ZERO DO ESQUELETO E APLICA ROUNDED NA 2A CASA *
-      * DECIMAL EM CADA TRANSACAO (VENDA OU ESTORNO), ENTREGANDO      *
-      * VALORES CONSISTENTES PARA A QUEBRA POR BANDEIRA DO CTBLIQUI.   *
-      *----------------------------------------------------------------*
+      *--- Arredondamento na 2a casa por transacao (venda e estorno) -*
            COMPUTE VL-INTERCAMBIO ROUNDED =
               (LT-VALOR * TB-TAXA-INTERCAMBIO (IDX-TAXA)) / 100
+              ON SIZE ERROR
+                 DISPLAY 'CTBVALOR - INTERCAMBIO EXCEDE O CAMPO'
+                 DISPLAY '  RRN=' LT-RRN
+                 PERFORM 9900-ERRO
+           END-COMPUTE
            COMPUTE VL-TARIFA ROUNDED =
               (LT-VALOR * TB-TARIFA-BANDEIRA (IDX-TAXA)) / 100
+              ON SIZE ERROR
+                 DISPLAY 'CTBVALOR - TARIFA EXCEDE O CAMPO'
+                 DISPLAY '  RRN=' LT-RRN
+                 PERFORM 9900-ERRO
+           END-COMPUTE
            WRITE REG-VALORADA
            IF NOT WS-FS-VAL-OK
               DISPLAY 'CTBVALOR - ERRO NO WRITE DE VALORADA. FS='
@@ -271,4 +265,3 @@
            DISPLAY 'CTBVALOR - PROCESSAMENTO INTERROMPIDO. RC=16'
            MOVE 16                     TO RETURN-CODE
            STOP RUN.
-           

@@ -2,7 +2,7 @@
 
 Fechamento de um lote de compensação de cartões com COBOL, JCL e o simulador local do curso. O job ordena, valida, calcula as taxas e gera o relatório de liquidação.
 
-A `main` registra os fontes originais em uso no `tank`. A pasta `cobol` contém os fontes que o catálogo local compilava, sem alterações no código. Os dados de teste fictícios são carregados pelo CTBCARGA. O catálogo gerado, os executáveis e o spool são recriados localmente.
+A `main` registra os fontes originais do `tank`. Esta branch integra a entrega mais recente da parte 3 e ajusta a validação e o cálculo. Os dados de teste fictícios são carregados pelo CTBCARGA. O catálogo gerado, os executáveis e o spool são recriados localmente.
 
 ## Executar no simulador
 
@@ -15,4 +15,10 @@ A `main` registra os fontes originais em uso no `tank`. A pasta `cobol` contém 
 
 No lote completo, o resultado de referência é 118 transações, 113 aceitas e 5 rejeitadas. O job fica com RC 4 pelas rejeições e o STEP050 fecha com RC 0. Consulte os logs em `spool` e a última geração com `.\VER.bat "ALUNO.CTB.RELATO(0)"` no PowerShell.
 
-A versão original tem restrições adicionais na validação de cartão e data e pode truncar taxas que ultrapassam a capacidade do campo. Consulte o histórico de correções ao usar lotes de borda.
+## Validação e valores altos
+
+O CTBVALID segue o item 4.3 do enunciado para cartão e data. O cartão exige 16 dígitos. A data deve ser numérica e diferente de zero.
+
+O CTBVALOR usa `ON SIZE ERROR` no intercâmbio e na tarifa. Se o resultado arredondado superar a capacidade do campo, o programa informa o RRN no SYSOUT e retorna RC 16 antes de gravar o registro. O CTBJOB interrompe a execução antes do relatório. Os copybooks mantêm os tamanhos definidos pelo curso.
+
+Para testar só a parte 3, execute `jcl/TESTVAL.jcl` após a carga e a compilação. Esse teste ordena os detalhes do lote exemplo diretamente e grava arquivos de teste separados. O fluxo completo continua no CTBJOB.

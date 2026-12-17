@@ -62,11 +62,6 @@
        01  WS-MOTIVO-N REDEFINES WS-MOTIVO
                                       PIC 9(02).
        01  WS-VALOR-CONTROLE          PIC 9(09)V99 VALUE ZERO.
-       01  WS-MAX-DIA                 PIC 9(02)    VALUE ZERO.
-       01  WS-RESTO-4                 PIC 9(04)    VALUE ZERO.
-       01  WS-RESTO-100               PIC 9(04)    VALUE ZERO.
-       01  WS-RESTO-400               PIC 9(04)    VALUE ZERO.
-       01  WS-QUOCIENTE               PIC 9(04)    VALUE ZERO.
 
       *--- TOTAIS DE CONTROLE -----------------------------------------*
        01  WS-QTD-DETALHES            PIC 9(07)    VALUE ZERO.
@@ -201,7 +196,6 @@
                AND LT-BANDEIRA NOT = 'G'
                  MOVE '01'            TO WS-MOTIVO
               WHEN LT-NUM-CARTAO NOT NUMERIC
-               OR LT-NUM-CARTAO = ALL '0'
                  MOVE '02'            TO WS-MOTIVO
               WHEN NOT LT-VENDA AND NOT LT-ESTORNO
                  MOVE '03'            TO WS-MOTIVO
@@ -232,33 +226,8 @@
        2150-VALIDAR-DATA.
            SET WS-DATA-ERRO           TO TRUE
            IF LT-CORPO(37:8) IS NUMERIC
-            AND LT-DATA-COMPRA IS NUMERIC
-            AND LT-ANO-COMPRA >= 2000
-            AND LT-MES-COMPRA >= 01 AND <= 12
-            AND LT-DIA-COMPRA >= 01
-              EVALUATE LT-MES-COMPRA
-                 WHEN 01 WHEN 03 WHEN 05 WHEN 07
-                 WHEN 08 WHEN 10 WHEN 12
-                    MOVE 31           TO WS-MAX-DIA
-                 WHEN 04 WHEN 06 WHEN 09 WHEN 11
-                    MOVE 30           TO WS-MAX-DIA
-                 WHEN 02
-                    DIVIDE LT-ANO-COMPRA BY 4
-                       GIVING WS-QUOCIENTE REMAINDER WS-RESTO-4
-                    DIVIDE LT-ANO-COMPRA BY 100
-                       GIVING WS-QUOCIENTE REMAINDER WS-RESTO-100
-                    DIVIDE LT-ANO-COMPRA BY 400
-                       GIVING WS-QUOCIENTE REMAINDER WS-RESTO-400
-                    IF (WS-RESTO-4 = 0 AND WS-RESTO-100 NOT = 0)
-                     OR WS-RESTO-400 = 0
-                       MOVE 29        TO WS-MAX-DIA
-                    ELSE
-                       MOVE 28        TO WS-MAX-DIA
-                    END-IF
-              END-EVALUATE
-              IF LT-DIA-COMPRA <= WS-MAX-DIA
-                 SET WS-DATA-OK       TO TRUE
-              END-IF
+            AND LT-CORPO(37:8) NOT = '00000000'
+              SET WS-DATA-OK          TO TRUE
            END-IF.
        2150-VALIDAR-DATA-FIM.
            EXIT.
@@ -378,4 +347,3 @@
            STOP RUN.
        9900-ERRO-ARQUIVO-FIM.
            EXIT.
-           
