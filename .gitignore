@@ -1,0 +1,10 @@
+/catalogo/*
+!/catalogo/.manter
+/spool/*
+!/spool/.manter
+/sistema/work/
+/sistema/jobnum.txt
+*.exe
+*.dll
+*.o
+*.log

@@ -1,0 +1,92 @@
+CODING TANK - PARTE 2 DE WALLACE
+JCL, classificacao e base GDG
+
+ESCOPO
+Esta entrega completa a parte 2 da pagina 6 do enunciado.
+CTBVALID, CTBVALOR e CTBLIQUI continuam sendo os esqueletos originais.
+As regras COBOL serao integradas com as partes desenvolvidas pelo grupo.
+
+ARQUIVOS DA SUA ENTREGA
+jcl/CTBJOB.jcl: os seis steps, DDs, dois SORTs, limpeza e condicoes.
+jcl/CTBGDG.jcl: cria a base que guarda as geracoes do relatorio.
+
+COMO O JOB FUNCIONA
+STEP005: apaga LTORD, ACEITAS, REJEITA, ORDENADA e VALORADA anteriores.
+Nao apaga o lote de entrada, TAXAS ou o historico do relatorio.
+STEP010: ordena o lote por tipo de registro (1,1) e RRN (3,12).
+STEP020: chama CTBVALID com LOTE, ACEITAS e REJEITA.
+STEP030: ordena as aceitas por bandeira (2,1), IRD (57,2) e RRN (3,12).
+STEP040: chama CTBVALOR com ORDENADA, TAXAS e VALORADA.
+STEP050: chama CTBLIQUI com VALORADA, REJEITA, LOTE e RELATO.
+Todas as chaves de ordenacao usam CH e ordem crescente (A).
+
+CONDICOES
+Se a limpeza falhar, o processamento seguinte nao executa.
+STEP020 depende do STEP010 com RC 0.
+STEP030 depende do STEP020 com RC 0 ou 4.
+STEP040 depende do STEP030 com RC 0.
+STEP050 depende do STEP040 com RC 0.
+IFs aninhados garantem que a cadeia interrompida nao retome adiante.
+RC 4 na validacao permite concluir, mas o RC geral do job permanece 4.
+RC 8 na validacao ou no calculo deve impedir o relatorio.
+Um RC de erro e diferente de abend; o JCL bloqueia continuacao indevida,
+mas o tratamento dos dados invalidos dentro do COBOL depende do grupo.
+
+GDG
+CTBGDG define ALUNO.CTB.RELATO (ALUNO vem de &SYSUID).
+Executar DEFINE uma unica vez, antes do primeiro fechamento.
+RELATO(+1) pede nova geracao a cada execucao que chegar ao STEP050.
+DISP=(NEW,CATLG,DELETE) cataloga a saida na terminacao normal e pede
+exclusao em terminacao anormal. RC 8 e terminacao normal, nao abend;
+logo, um relatorio que acusa fechamento incorreto pode ser catalogado.
+LIMIT(30) NOEMPTY SCRATCH e escolha operacional: guarda ate 30 geracoes
+catalogadas; ao exceder, retira e apaga a mais antiga. O PDF nao fixa 30.
+Nao executar limpeza geral das geracoes nem recriar a base a cada job.
+
+PREPARACAO DE UM KIT NOVO
+1. Submeter CTBALOC uma vez para criar as bibliotecas e entradas.
+2. Copiar cobol, copybooks e jcl para as bibliotecas correspondentes
+   em catalogo/ALUNO.CTB.COBOL, ALUNO.CTB.COPY e ALUNO.CTB.JCL.
+3. Submeter CTBCARGA para carregar os dados ficticios.
+4. Submeter CTBGDG uma vez para criar a base.
+5. Completar e compilar os tres COBOL do grupo com CTBCOMP (um por vez).
+6. Submeter CTBJOB e consultar a nova pasta em spool.
+Nesta copia, CTBCARGA e CTBGDG ja foram executados com RC 0.
+Nao ressubmeter CTBALOC/CTBGDG como se a copia ainda estivesse vazia.
+
+TROCAR O LOTE
+Alterar somente a linha SET LOTE do CTBJOB:
+//         SET LOTE=&SYSUID..CTB.LOTE.EXEMPLO
+Ou manter &SYSUID..CTB.LOTE para o lote completo.
+O arquivo escolhido precisa existir. Nao recompilar COBOL por trocar
+o lote ou o JCL. Recompilar quando o codigo COBOL for alterado.
+
+COMANDOS NO WINDOWS (ABRIR TERMINAL NA PASTA DO PROJETO)
+.\SUBMIT.bat .\jcl\CTBCARGA.jcl
+.\SUBMIT.bat .\jcl\CTBGDG.jcl
+.\SUBMIT.bat .\jcl\CTBJOB.jcl
+.\VER.bat ALUNO.CTB.LOTE.EXEMPLO
+
+QUAIS COPIAS EDITAR
+CTBCOMP usa os fontes de catalogo/ALUNO.CTB.COBOL e os copybooks de
+catalogo/ALUNO.CTB.COPY. Mantenha essas copias atualizadas.
+SUBMIT executa o JCL que voce indicar: os comandos acima usam jcl/.
+Ao editar esses JCLs, atualize tambem a copia da biblioteca se decidir
+submeter pela biblioteca. Nao alterar nomes contratuais de DD/programas.
+
+AMBIENTE E LIMITES DE VALIDACAO
+O compilador existente apresentou erro de DLL ao iniciar; isso nao foi
+corrigido por modificar protecoes ou instalar outro compilador.
+Testes isolados de JCL com programas de apoio devem ficar em work/,
+fora da entrega, e nao comprovam as regras dos COBOL finais.
+Consultar o relatorio do quarto agente para os testes efetivamente feitos.
+
+VALIDACAO CONCLUIDA DA PARTE 2
+O quarto agente aprovou 158 verificacoes: 87 do fluxo JCL, 2 de SORT
+invalido e 69 de retencao GDG. Foram testados contratos, chaves,
+RCs 0/4/8/16, bloqueio apos abend, reexecucao, entradas preservadas,
+geracoes FB132 e limite de 30 geracoes.
+Testes de controle usam programas de apoio identificados em clones.
+Nao comprovam regras de negocio dos tres COBOL finais ainda incompletos.
+Nao ha programas de apoio nem motor modificado dentro do ZIP de entrega.
+Fontes das aulas: Aula04 p14-16,22,25,27-28,30,38-39; Aula05 p7-8,22.
